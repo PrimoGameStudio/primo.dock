@@ -247,6 +247,13 @@ function stripDesktop(id) {
     return value;
 }
 
+// Class/title pairs from clients are untrusted data, not protocol fields. JSON
+// encoding keeps the two values unambiguous even when either contains a tab,
+// newline, or the old unit-separator delimiter.
+function classTitleKey(appClass, title) {
+    return JSON.stringify([String(appClass == null ? "" : appClass), String(title == null ? "" : title)]);
+}
+
 function toArray(list) {
     if (Array.isArray(list)) return list;
     if (list && typeof list.length === "number") {
@@ -616,7 +623,7 @@ function buildDockItems(pinnedIds, blacklistIds, toplevels, activeToplevel, appR
                     wm.isDocked = minimizedAddrSet[bare] === true;
                 }
             } else if (minimizedClassTitleSet) {
-                var ctKey = String(wm.toplevel ? wm.toplevel.appId : "") + "\u001f" + String(wm.title || "");
+                var ctKey = classTitleKey(wm.toplevel ? wm.toplevel.appId : "", wm.title || "");
                 wm.isDocked = minimizedClassTitleSet[ctKey] === true;
             }
             metas.push(wm);
@@ -844,9 +851,18 @@ function buildDockItems(pinnedIds, blacklistIds, toplevels, activeToplevel, appR
     }
 
     // 3. Minimized Apps that are no longer visible in the toplevel list
-    // (e.g. parked on a special workspace) so they can be restored from the dock
+    // (e.g. parked on a special workspace) so they can be restored from the dock.
+    // A class already represented by an emitted group icon must not also get a
+    // standalone min_<class> entry — otherwise minimizing a group splits its
+    // members back out while the group icon stays.
     for (var pid2 in minimizedSet) {
         if (seen[pid2] || isBlacklisted(blacklistIds, pid2)) continue;
+        var pBuckets = bucketKeysFor(pid2);
+        var representedByGroup = false;
+        for (var pbi = 0; pbi < pBuckets.length; pbi++) {
+            if (emittedGroups[pBuckets[pbi]]) { representedByGroup = true; break; }
+        }
+        if (representedByGroup) continue;
         seen[pid2] = true;
         var minimizedItem = {
             id: "min_" + pid2,

@@ -654,14 +654,21 @@ Item {
 
     // Minimized window tracking (windows parked on the special:minimized workspace)
     // shares one `hyprctl clients -j` probe with Hyprland group tracking below:
-    // a single hyprctl+jq pass emits tagged lines ("M" minimized rows, "G" group
-    // rows) instead of two full dumps every second. On non-zero exit prior
-    // state is kept and retried next tick.
+    // a single hyprctl+jq pass emits one compact JSON record per client (group
+    // data, class and workspace for every window, title only for minimized ones)
+    // instead of two full dumps every second. jq -c escapes newlines/tabs inside
+    // client-controlled titles and classes, so they can never forge extra rows.
+    // On a non-zero exit or an invalid record prior state is kept and retried.
     property var minimizedIds: []
     property var minimizedAddrs: ({})
     property var minimizedClassTitles: ({})
+    // Last known non-special workspace per window address (and per class for
+    // snapshots with no address), so restores return windows to where they were
+    // minimized from. Populated by clientsProbe and stamped at minimize time.
+    property var minimizedOrigins: ({})
+    property var classOrigins: ({})
     // Address of the last window minimized via minimizeFocused() over IPC,
-    // so restoreMinimized() can bring it back to the focused workspace.
+    // so restoreMinimized() can bring it back to its origin workspace.
     property string lastMinimizedAddr: ""
 
     Process {
@@ -670,57 +677,116 @@ Item {
         property var pendingAddrs: []
         property var pendingClassTitles: []
         property var pendingGroups: ({})
+        property var pendingOrigins: ({})
+        property var pendingClassOrigins: ({})
+        property var seenAddrs: ({})
+        property var seenClasses: ({})
+        // Set when any probe line is not a valid row. onExited discards the whole
+        // batch so one malformed record can never partially update dock state.
+        property bool invalid: false
         // Consecutive-failure tracking: a missing jq (exit 127) or a dead
         // compositor socket fails silently per-tick, so count up and degrade
         // to a slow retry instead of respawning a doomed pipeline every second.
         property int failCount: 0
         property bool degraded: false
-        command: ["bash", "-c", "hyprctl clients -j | jq -r '.[] | ((\"G\\t\" + .address + \"\\t\" + ((.grouped // []) | join(\",\"))), (select(.workspace.name == \"special:minimized\") | (\"M\\t\" + .class + \"\\t\" + .address + \"\\t\" + (.title // \"\"))))'"]
+
+        // Normalize to bare lowercase hex so probe addresses match snapshot
+        // meta.address values. Anything else is rejected, never used as a key.
+        function bareAddress(v) {
+            var s = String(v == null ? "" : v).toLowerCase().replace(/^0x/, "")
+            return /^[0-9a-f]+$/.test(s) ? s : ""
+        }
+
+        command: ["bash", "-c", "hyprctl clients -j | jq -c '.[] | ({address: .address, grouped: (if (.grouped | type) == \"array\" then .grouped else [] end), class: (.class // \"\"), min: (.workspace.name == \"special:minimized\"), workspace: {id: .workspace.id, name: .workspace.name}} + (if .workspace.name == \"special:minimized\" then {title: (.title // \"\")} else {} end))'"]
         stdout: SplitParser {
             onRead: function(line) {
                 var value = String(line).trim()
                 if (!value || value.length === 0) return
-                var tag = value.slice(0, 2)
-                if (tag === "M\t") {
-                    // class <TAB> address <TAB> title (title may itself contain tabs -> keep the remainder)
-                    var mparts = value.slice(2).split("\t")
-                    clientsProbe.pendingClasses.push(mparts[0] || "")
-                    // Normalize to bare lowercase hex so it matches snapshot meta.address values
-                    var maddr = String(mparts[1] || "").toLowerCase().replace(/^0x/, "")
-                    if (maddr.length > 0) clientsProbe.pendingAddrs.push(maddr)
-                    var mtitle = mparts.slice(2).join("\t")
-                    clientsProbe.pendingClassTitles.push(String(mparts[0] || "") + String.fromCharCode(31) + mtitle)
-                } else if (tag === "G\t") {
-                    var gparts = value.slice(2).split("\t")
-                    var gaddr = String(gparts[0] || "").toLowerCase().replace(/^0x/, "")
-                    if (!gaddr) return
-                    var rawMembers = String(gparts[1] || "").toLowerCase().split(",")
-                    var members = []
-                    for (var mi = 0; mi < rawMembers.length; mi++) {
-                        var m = String(rawMembers[mi] || "").replace(/^0x/, "")
-                        if (m.length > 0 && members.indexOf(m) === -1) members.push(m)
+                var row = null
+                try {
+                    row = JSON.parse(value)
+                } catch (e) {
+                    clientsProbe.invalid = true
+                    return
+                }
+                if (!row || typeof row !== "object" || Array.isArray(row)) {
+                    clientsProbe.invalid = true
+                    return
+                }
+                var addr = clientsProbe.bareAddress(row.address)
+                if (!addr) {
+                    clientsProbe.invalid = true
+                    return
+                }
+                var cls = row.class === undefined ? "" : row.class
+                if (typeof cls !== "string" || cls.length > 4096 || cls.indexOf("\u0000") !== -1) {
+                    clientsProbe.invalid = true
+                    return
+                }
+                clientsProbe.seenAddrs[addr] = true
+                if (cls) clientsProbe.seenClasses[cls] = true
+
+                // Group membership is compositor-owned, but still validated
+                // before it becomes a key that merges unrelated dock items.
+                var members = []
+                var grouped = Array.isArray(row.grouped) ? row.grouped : []
+                for (var mi = 0; mi < grouped.length; mi++) {
+                    var m = clientsProbe.bareAddress(grouped[mi])
+                    if (m && members.indexOf(m) === -1) members.push(m)
+                }
+                if (members.indexOf(addr) === -1) members.push(addr)
+                members.sort()
+                clientsProbe.pendingGroups[addr] = members.join(",")
+
+                // Remember the last non-special workspace per window/class so a
+                // later restore can return it to where it was minimized from.
+                if (row.min !== true) {
+                    var ws = row.workspace
+                    var wsName = ws && typeof ws === "object" ? ws.name : ""
+                    var wsNum = ws && typeof ws === "object" ? Number(ws.id) : NaN
+                    if (wsName !== "special:minimized" && isFinite(wsNum) && wsNum > 0) {
+                        var origin = Math.floor(wsNum)
+                        clientsProbe.pendingOrigins[addr] = origin
+                        if (cls) clientsProbe.pendingClassOrigins[cls] = origin
                     }
-                    if (members.indexOf(gaddr) === -1) members.push(gaddr)
-                    members.sort()
-                    clientsProbe.pendingGroups[gaddr] = members.join(",")
+                } else {
+                    // Minimized rows carry title as opaque data, never as a
+                    // protocol delimiter. classTitleKey JSON-encodes the pair so
+                    // a title containing the old unit separator cannot forge one.
+                    if (typeof row.title !== "string" || row.title.length > 4096 ||
+                        row.title.indexOf("\u0000") !== -1) {
+                        clientsProbe.invalid = true
+                        return
+                    }
+                    clientsProbe.pendingClasses.push(cls)
+                    clientsProbe.pendingAddrs.push(addr)
+                    clientsProbe.pendingClassTitles.push(DockModel.classTitleKey(cls, row.title))
                 }
             }
         }
         onExited: function(exitCode, exitStatus) {
-            if (exitCode !== 0) {
+            var invalidBatch = clientsProbe.invalid
+            if (exitCode !== 0 || invalidBatch) {
+                var reason = invalidBatch ? "invalid row" : "exit " + exitCode
                 clientsProbe.pendingClasses = []
                 clientsProbe.pendingAddrs = []
                 clientsProbe.pendingClassTitles = []
                 clientsProbe.pendingGroups = ({})
+                clientsProbe.pendingOrigins = ({})
+                clientsProbe.pendingClassOrigins = ({})
+                clientsProbe.seenAddrs = ({})
+                clientsProbe.seenClasses = ({})
+                clientsProbe.invalid = false
                 clientsProbe.failCount++
                 if (clientsProbe.failCount >= 5 && !clientsProbe.degraded) {
                     clientsProbe.degraded = true
-                    var failMsg = "clientsProbe failing (exit " + exitCode + ", x" + clientsProbe.failCount + ") — minimized/group tracking paused, retrying slowly; check that hyprctl and jq are installed"
+                    var failMsg = "clientsProbe failing (" + reason + ", x" + clientsProbe.failCount + ") — minimized/group tracking paused, retrying slowly" + (invalidBatch ? "" : "; check that hyprctl and jq are installed")
                     console.warn("primo.dock: " + failMsg)
                     root.dbg("probe", failMsg)
                 }
                 return
             }
+            clientsProbe.invalid = false
             clientsProbe.failCount = 0
             if (clientsProbe.degraded) {
                 clientsProbe.degraded = false
@@ -737,10 +803,28 @@ Item {
                 nextCTMap[clientsProbe.pendingClassTitles[j]] = true
             }
             var nextGroups = clientsProbe.pendingGroups
+            // Keep origins only for addresses/classes still present in this probe,
+            // then overlay the freshly observed non-special workspaces.
+            var nextOrigins = {}
+            for (var oa in root.minimizedOrigins) {
+                if (clientsProbe.seenAddrs[oa]) nextOrigins[oa] = root.minimizedOrigins[oa]
+            }
+            for (var pa in clientsProbe.pendingOrigins) nextOrigins[pa] = clientsProbe.pendingOrigins[pa]
+            var nextClassOrigins = {}
+            for (var oc in root.classOrigins) {
+                if (clientsProbe.seenClasses[oc]) nextClassOrigins[oc] = root.classOrigins[oc]
+            }
+            for (var pc in clientsProbe.pendingClassOrigins) nextClassOrigins[pc] = clientsProbe.pendingClassOrigins[pc]
             clientsProbe.pendingClasses = []
             clientsProbe.pendingAddrs = []
             clientsProbe.pendingClassTitles = []
             clientsProbe.pendingGroups = ({})
+            clientsProbe.pendingOrigins = ({})
+            clientsProbe.pendingClassOrigins = ({})
+            clientsProbe.seenAddrs = ({})
+            clientsProbe.seenClasses = ({})
+            root.minimizedOrigins = nextOrigins
+            root.classOrigins = nextClassOrigins
             if (!root.arraysEqual(root.minimizedIds, nextClasses)) {
                 root.minimizedIds = nextClasses
             }
@@ -771,7 +855,40 @@ Item {
         clientsProbe.pendingAddrs = []
         clientsProbe.pendingClassTitles = []
         clientsProbe.pendingGroups = ({})
+        clientsProbe.pendingOrigins = ({})
+        clientsProbe.pendingClassOrigins = ({})
+        clientsProbe.seenAddrs = ({})
+        clientsProbe.seenClasses = ({})
+        clientsProbe.invalid = false
         clientsProbe.running = true
+    }
+
+    // Remember where a window lived before it was parked on special:minimized.
+    // Stamped at minimize time as well as learned by the probe, so restores
+    // work even before the next one-second probe tick.
+    function recordMinimizeOrigin(addr, appClass, wsId) {
+        var n = Number(wsId)
+        if (!isFinite(n) || n <= 0) return
+        var origin = Math.floor(n)
+        var bare = clientsProbe.bareAddress(addr)
+        if (bare) root.minimizedOrigins[bare] = origin
+        var cls = String(appClass == null ? "" : appClass)
+        if (cls) root.classOrigins[cls] = origin
+    }
+
+    // Origin workspace of a window (address first, class fallback), or the
+    // focused workspace when nothing is known — e.g. a dock restart while the
+    // window was already parked, or an externally minimized window never seen.
+    function originWorkspace(addr, appClass) {
+        var bare = clientsProbe.bareAddress(addr)
+        var id = bare ? root.minimizedOrigins[bare] : undefined
+        if (id === undefined || id === null) {
+            var cls = String(appClass == null ? "" : appClass)
+            if (cls) id = root.classOrigins[cls]
+        }
+        var n = Number(id)
+        if (isFinite(n) && n > 0) return Math.floor(n)
+        return (Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1)
     }
 
     onMinimizedIdsChanged: requestDockItemsUpdate()
@@ -1295,6 +1412,7 @@ Item {
         for (var i = 0; i < metas.length; i++) {
             var addr = metas[i] ? metas[i].address : ""
             if (!addr) continue
+            root.recordMinimizeOrigin(addr, metas[i].toplevel ? metas[i].toplevel.appId : "", metas[i].workspaceId)
             var lua = 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:' + addr + '" })'
             Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
             dispatched = true
@@ -1304,12 +1422,33 @@ Item {
         root.refreshClients()
     }
 
-    // Restore a minimized app back to the current workspace and focus one of its windows
-    // The app ID is client-controlled (raw UTF-8 from Hyprland, no shell filtering), so it is
-    // passed to jq as data via --arg instead of being interpolated into the jq program source.
+    // Restore a minimized app to the workspace(s) it was minimized from and focus
+    // one of its windows. Grouped/running items carry exact addresses: each member
+    // goes back to its own origin (a group can span workspaces), then the last one
+    // is focused. For min_<class> items there is no snapshot, so the app ID is
+    // passed to jq as data via --arg and the remembered class origin is used.
     function restoreItem(item) {
         if (!item || !item.appId) return
-        var script = "ACTIVE=$(hyprctl activeworkspace -j | jq -r .id); "
+        var wins = (item.windows && item.windows.length) ? item.windows : []
+        var last = ""
+        for (var i = 0; i < wins.length; i++) {
+            var meta = wins[i]
+            var addr = meta ? meta.address : ""
+            if (!addr || (item.isGroup && !meta.isDocked)) continue
+            var ws = root.originWorkspace(addr, meta.toplevel ? meta.toplevel.appId : item.appId)
+            var lua = 'hl.dsp.window.move({ workspace = ' + Number(ws) + ', follow = false, window = "address:' + addr + '" })'
+            Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
+            last = addr
+        }
+        if (last) {
+            var focusWs = root.originWorkspace(last, item.appId)
+            var focusLua = 'hl.dsp.window.move({ workspace = ' + Number(focusWs) + ', follow = true, window = "address:' + last + '" })'
+            Util.execDetached("hyprctl dispatch " + Util.shellQuote(focusLua))
+            root.refreshClients()
+            return
+        }
+        var wsId = root.originWorkspace("", item.appId)
+        var script = "ACTIVE=" + Number(wsId) + "; "
             + "ADDRS=$(hyprctl clients -j | jq -r --arg cls " + Util.shellQuote(item.appId)
             + " '.[] | select(.workspace.name == \"special:minimized\" and .class == $cls) | .address'); "
             + "last=\"\"; "
@@ -1335,6 +1474,7 @@ Item {
         if (appId === "quickshell" || appId === "hyprland") return "ignored"
         var addr = String(ht.address)
         if (addr.indexOf("0x") !== 0) addr = "0x" + addr
+        root.recordMinimizeOrigin(addr, appId, ht.workspace ? ht.workspace.id : 0)
         var lua = 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:' + addr + '" })'
         Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
         root.lastMinimizedAddr = addr
@@ -1343,11 +1483,11 @@ Item {
     }
 
     // Restore the last window minimized via minimizeFocused() back to the
-    // focused workspace and focus it. Called over IPC.
+    // workspace it was minimized from and focus it. Called over IPC.
     function restoreMinimized() {
         var addr = root.lastMinimizedAddr
         if (!addr) return "none tracked"
-        var wsId = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
+        var wsId = root.originWorkspace(addr, "")
         var lua = 'hl.dsp.window.move({ workspace = ' + Number(wsId) + ', follow = true, window = "address:' + addr + '" })'
         Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
         root.lastMinimizedAddr = ""
@@ -1459,11 +1599,12 @@ Item {
     // so fall back to resolving the window live via hyprctl (class + title match).
     function minimizeWindow(meta) {
         if (!meta || !meta.toplevel) return
+        var cls = String(meta.toplevel.appId || "")
+        root.recordMinimizeOrigin(meta.address, cls, meta.workspaceId)
         if (meta.address) {
             var lua = 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:' + meta.address + '" })'
             Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
         } else {
-            var cls = String(meta.toplevel.appId || "")
             var ttl = String(meta.title || "")
             var script = "ADDR=$(hyprctl clients -j | jq -r --arg c " + Util.shellQuote(cls) + " --arg t " + Util.shellQuote(ttl)
                 + " 'first(.[] | select(.class == $c and .title == $t and .workspace.name != \"special:minimized\") | .address) // empty' | head -n1); "
@@ -1474,20 +1615,20 @@ Item {
         root.activeMenuItem = null
     }
 
-    // Bring a single parked window back to the focused workspace and focus it
+    // Bring a single parked window back to the workspace it was minimized from
     function restoreWindow(meta) {
         if (!meta || !meta.toplevel) return
-        var wsId = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
+        var cls = String(meta.toplevel.appId || "")
+        var wsId = root.originWorkspace(meta.address, cls)
         if (meta.address) {
             var lua = 'hl.dsp.window.move({ workspace = ' + Number(wsId) + ', follow = true, window = "address:' + meta.address + '" })'
             Util.execDetached("hyprctl dispatch " + Util.shellQuote(lua))
         } else {
-            var cls = String(meta.toplevel.appId || "")
             var ttl = String(meta.title || "")
             var script = "ADDR=$(hyprctl clients -j | jq -r --arg c " + Util.shellQuote(cls) + " --arg t " + Util.shellQuote(ttl)
                 + " 'first(.[] | select(.class == $c and .title == $t and .workspace.name == \"special:minimized\") | .address) // empty' | head -n1); "
                 + "[ -n \"$ADDR\" ] && hyprctl dispatch \"hl.dsp.window.move({ workspace = $ACTIVE, follow = true, window = \\\"address:$ADDR\\\" })\""
-            var full = "ACTIVE=$(hyprctl activeworkspace -j | jq -r .id); " + script
+            var full = "ACTIVE=" + Number(wsId) + "; " + script
             Util.execDetached("bash -c " + Util.shellQuote(full))
         }
         root.refreshClients()
