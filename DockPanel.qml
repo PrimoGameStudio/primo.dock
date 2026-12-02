@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
 import "IconResolver.js" as IconResolver
@@ -979,13 +980,13 @@ Item {
     }
 
     // Omarchy theme tint for monochrome dock icons (resolved live from the
-    // Color singleton so theme switches apply without a restart).
+    // Commons.Color singleton so theme switches apply without a restart).
     readonly property string dockIconTintMode: DockModel.ICON_TINT_MODES.indexOf(dockSettings.iconTintMode) !== -1 ? dockSettings.iconTintMode : "auto"
     readonly property color dockIconTintColor: {
         var c = String(dockSettings.iconTintColor || "accent")
-        if (c === "foreground") return Color.foreground
-        if (c === "barText") return Color.bar.text
-        return Color.accent
+        if (c === "foreground") return Commons.Color.foreground
+        if (c === "barText") return Commons.Color.bar.text
+        return Commons.Color.accent
     }
     readonly property real dockIconTintStrength: {
         var v = Number(dockSettings.iconTintStrength)
@@ -1227,7 +1228,7 @@ Item {
     // debris of one switch (accent + foreground + background + shellValues
     // reassignments) coalesces into a single rebuild via the debounce.
     Connections {
-        target: Color
+        target: Commons.Color
         function clearThemeIconCache() {
             IconResolver.clearCache()
             root.dbg("theme", "icon cache cleared on theme change")
@@ -1783,9 +1784,9 @@ Item {
             height: root.isVertical ? root.dockSurfaceLength : root.dockSurfaceThickness
             visible: root.opened && root.pluginEnabled && (!root.dockToggleWithBar || !root.barHidden) && !root.forceRemap
 
-            color: Color.composed("bar.background", "bar.background-alpha", Color.background, root.dockBackgroundOpacity)
+            color: Commons.Color.composed("bar.background", "bar.background-alpha", Commons.Color.background, root.dockBackgroundOpacity)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: root.systemRounding
             antialiasing: true
             smooth: true
@@ -1876,7 +1877,7 @@ Item {
                             width: (parent.width - (root.visualizerLevels.length - 1) * 2) / root.visualizerLevels.length
                             height: parent.height * Math.max(0.05, modelData)
                             anchors.bottom: parent.bottom
-                            color: Color.accent
+                            color: Commons.Color.accent
                             radius: 2
 
                             Behavior on height {
@@ -1901,7 +1902,7 @@ Item {
                             // Per-side mirroring: grow inward from the screen edge
                             anchors.left: root.dockSide === "left" ? parent.left : undefined
                             anchors.right: root.dockSide === "right" ? parent.right : undefined
-                            color: Color.accent
+                            color: Commons.Color.accent
                             radius: 2
 
                             Behavior on width {
@@ -2150,9 +2151,9 @@ Item {
             id: tooltipBubble
             width: tooltipLabel.implicitWidth + 24
             height: tooltipLabel.implicitHeight + 12
-            color: Color.composed("popups.background", "popups.background-alpha", Color.background, 0.95)
+            color: Commons.Color.composed("popups.background", "popups.background-alpha", Commons.Color.background, 0.95)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: Math.min(8, root.systemRounding)
             antialiasing: true
             smooth: true
@@ -2172,7 +2173,7 @@ Item {
                 font.family: Style.font.family
                 font.pixelSize: 12
                 font.bold: true
-                color: Color.popups.text
+                color: Commons.Color.popups.text
             }
         }
     }
@@ -2235,9 +2236,9 @@ Item {
             anchors.centerIn: parent
             width: 252
             height: root.actionMenuHeight
-            color: Color.composed("popups.background", "popups.background-alpha", Color.background, 0.96)
+            color: Commons.Color.composed("popups.background", "popups.background-alpha", Commons.Color.background, 0.96)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: Math.min(10, root.systemRounding)
             antialiasing: true
             smooth: true
@@ -2264,7 +2265,7 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 12
                             font.bold: true
-                            color: Color.muted
+                            color: Commons.Color.muted
                         }
                     }
                 }
@@ -2275,7 +2276,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     radius: Math.min(6, root.systemRounding)
-                    color: newMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                    color: newMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2288,7 +2289,7 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 13
                             font.bold: true
-                            color: newMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: newMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2296,7 +2297,7 @@ Item {
                             text: "Open New Window"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: newMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: newMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2328,7 +2329,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 32
                         radius: Math.min(6, root.systemRounding)
-                        color: actRowMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                        color: actRowMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                         RowLayout {
                             anchors.fill: parent
@@ -2340,7 +2341,7 @@ Item {
                                 text: "▸"
                                 font.family: Style.font.family
                                 font.pixelSize: 13
-                                color: actRowMouse.containsMouse ? Color.accent : Color.muted
+                                color: actRowMouse.containsMouse ? Commons.Color.accent : Commons.Color.muted
                             }
 
                             Text {
@@ -2349,7 +2350,7 @@ Item {
                                 textFormat: Text.PlainText
                                 font.family: Style.font.family
                                 font.pixelSize: 13
-                                color: actRowMouse.containsMouse ? Color.accent : Color.popups.text
+                                color: actRowMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                                 elide: Text.ElideRight
                             }
                         }
@@ -2375,7 +2376,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 32 : 0
                     radius: Math.min(6, root.systemRounding)
-                    color: closeMouse.containsMouse ? Style.hoverFillFor(Color.urgent, Color.urgent) : "transparent"
+                    color: closeMouse.containsMouse ? Style.hoverFillFor(Commons.Color.urgent, Commons.Color.urgent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2388,7 +2389,7 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 11
                             font.bold: true
-                            color: closeMouse.containsMouse ? Color.urgent : Color.popups.text
+                            color: closeMouse.containsMouse ? Commons.Color.urgent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2396,7 +2397,7 @@ Item {
                             text: "Close Window"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: closeMouse.containsMouse ? Color.urgent : Color.popups.text
+                            color: closeMouse.containsMouse ? Commons.Color.urgent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2418,7 +2419,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 32 : 0
                     radius: Math.min(6, root.systemRounding)
-                    color: closeAllMouse.containsMouse ? Style.hoverFillFor(Color.urgent, Color.urgent) : "transparent"
+                    color: closeAllMouse.containsMouse ? Style.hoverFillFor(Commons.Color.urgent, Commons.Color.urgent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2431,7 +2432,7 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 11
                             font.bold: true
-                            color: closeAllMouse.containsMouse ? Color.urgent : Color.popups.text
+                            color: closeAllMouse.containsMouse ? Commons.Color.urgent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2439,7 +2440,7 @@ Item {
                             text: "Close All Windows"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: closeAllMouse.containsMouse ? Color.urgent : Color.popups.text
+                            color: closeAllMouse.containsMouse ? Commons.Color.urgent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2461,7 +2462,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 32 : 0
                     radius: Math.min(6, root.systemRounding)
-                    color: minMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                    color: minMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2474,7 +2475,7 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 11
                             font.bold: true
-                            color: minMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: minMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2489,7 +2490,7 @@ Item {
                             }
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: minMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: minMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2530,21 +2531,21 @@ Item {
                             font.family: Style.font.family
                             font.pixelSize: 10
                             font.bold: true
-                            color: Color.muted
+                            color: Commons.Color.muted
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 1
                             Layout.alignment: Qt.AlignVCenter
-                            color: Color.composed("bar.text", "bar.text-alpha", Color.bar.text, 0.15)
+                            color: Commons.Color.composed("bar.text", "bar.text-alpha", Commons.Color.bar.text, 0.15)
                         }
 
                         Text {
                             text: root.activeMenuItem ? String(root.activeMenuItem.windowCount) : ""
                             font.family: Style.font.family
                             font.pixelSize: 10
-                            color: Color.muted
+                            color: Commons.Color.muted
                         }
                     }
                 }
@@ -2571,7 +2572,7 @@ Item {
                             width: winListView.width
                             height: 26
                             radius: 5
-                            color: rowHover ? Style.hoverFillFor(Color.popups.text, Color.accent) : (isActiveWin ? Color.composed("accent", "accent-alpha", Color.accent, 0.16) : "transparent")
+                            color: rowHover ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : (isActiveWin ? Commons.Color.composed("accent", "accent-alpha", Commons.Color.accent, 0.16) : "transparent")
 
                             MouseArea {
                                 id: winRowArea
@@ -2592,7 +2593,7 @@ Item {
                                     textFormat: Text.PlainText
                                     font.family: Style.font.family
                                     font.pixelSize: 9
-                                    color: Color.muted
+                                    color: Commons.Color.muted
                                 }
 
                                 Text {
@@ -2612,7 +2613,7 @@ Item {
                                     font.family: Style.font.family
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
-                                    color: isActiveWin ? Color.accent : Color.popups.text
+                                    color: isActiveWin ? Commons.Color.accent : Commons.Color.popups.text
                                 }
 
                                 // Per-window tile ↔ float pill (hover-revealed)
@@ -2621,7 +2622,7 @@ Item {
                                     width: 16
                                     height: 16
                                     radius: 8
-                                    color: floatWinArea.containsMouse ? Color.accent : Style.hoverFillFor(Color.popups.text, Color.accent)
+                                    color: floatWinArea.containsMouse ? Commons.Color.accent : Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
 
                                     Text {
                                         anchors.centerIn: parent
@@ -2629,7 +2630,7 @@ Item {
                                         font.family: Style.font.family
                                         font.pixelSize: 9
                                         font.bold: true
-                                        color: floatWinArea.containsMouse ? Color.background : Color.popups.text
+                                        color: floatWinArea.containsMouse ? Commons.Color.background : Commons.Color.popups.text
                                     }
 
                                     MouseArea {
@@ -2649,7 +2650,7 @@ Item {
                                     radius: 8
                                     // Solid accent on hover; faint wash at rest — glyph uses
                                     // full-strength colors so it never blends into the fill
-                                    color: dockWinArea.containsMouse ? Color.accent : Style.hoverFillFor(Color.popups.text, Color.accent)
+                                    color: dockWinArea.containsMouse ? Commons.Color.accent : Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
 
                                     Text {
                                         anchors.centerIn: parent
@@ -2657,7 +2658,7 @@ Item {
                                         font.family: Style.font.family
                                         font.pixelSize: 9
                                         font.bold: true
-                                        color: dockWinArea.containsMouse ? Color.background : Color.popups.text
+                                        color: dockWinArea.containsMouse ? Commons.Color.background : Commons.Color.popups.text
                                     }
 
                                     MouseArea {
@@ -2680,7 +2681,7 @@ Item {
                                     width: 16
                                     height: 16
                                     radius: 8
-                                    color: closeWinArea.containsMouse ? Color.urgent : Style.hoverFillFor(Color.popups.text, Color.accent)
+                                    color: closeWinArea.containsMouse ? Commons.Color.urgent : Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
 
                                     Text {
                                         anchors.centerIn: parent
@@ -2688,7 +2689,7 @@ Item {
                                         font.family: Style.font.family
                                         font.pixelSize: 9
                                         font.bold: true
-                                        color: closeWinArea.containsMouse ? Color.background : Color.popups.text
+                                        color: closeWinArea.containsMouse ? Commons.Color.background : Commons.Color.popups.text
                                     }
 
                                     MouseArea {
@@ -2711,7 +2712,7 @@ Item {
                             x: winListView.width - 3
                             y: winListView.contentY * (winListView.height / winListView.contentHeight)
                             radius: 1.5
-                            color: Color.composed("bar.text", "bar.text-alpha", Color.bar.text, 0.45)
+                            color: Commons.Color.composed("bar.text", "bar.text-alpha", Commons.Color.bar.text, 0.45)
                         }
                     }
                 }
@@ -2753,9 +2754,9 @@ Item {
             anchors.centerIn: parent
             width: 252
             height: root.systemMenuHeight
-            color: Color.composed("popups.background", "popups.background-alpha", Color.background, 0.96)
+            color: Commons.Color.composed("popups.background", "popups.background-alpha", Commons.Color.background, 0.96)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: Math.min(10, root.systemRounding)
             antialiasing: true
             smooth: true
@@ -2770,7 +2771,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     radius: Math.min(6, root.systemRounding)
-                    color: sysPinMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                    color: sysPinMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2784,8 +2785,8 @@ Item {
                             font.pixelSize: 14
                             font.bold: true
                             color: (root.activeSystemItem && root.activeSystemItem.isPinned)
-                                ? Color.accent
-                                : (sysPinMouse.containsMouse ? Color.accent : Color.popups.text)
+                                ? Commons.Color.accent
+                                : (sysPinMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text)
                         }
 
                         Text {
@@ -2793,7 +2794,7 @@ Item {
                             text: (root.activeSystemItem && root.activeSystemItem.isPinned) ? "Unpin from Dock" : "Pin to Dock"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: sysPinMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: sysPinMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2816,7 +2817,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     radius: Math.min(6, root.systemRounding)
-                    color: sysIconMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                    color: sysIconMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2828,7 +2829,7 @@ Item {
                             text: "🎨"
                             font.family: Style.font.family
                             font.pixelSize: 12
-                            color: sysIconMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: sysIconMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2836,7 +2837,7 @@ Item {
                             text: "Change Icon"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: sysIconMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: sysIconMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -2892,9 +2893,9 @@ Item {
             anchors.centerIn: parent
             width: 252
             height: 1 * 32 + 12
-            color: Color.composed("popups.background", "popups.background-alpha", Color.background, 0.96)
+            color: Commons.Color.composed("popups.background", "popups.background-alpha", Commons.Color.background, 0.96)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: Math.min(10, root.systemRounding)
             antialiasing: true
             smooth: true
@@ -2913,7 +2914,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     radius: Math.min(6, root.systemRounding)
-                    color: cfgMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                    color: cfgMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -2925,7 +2926,7 @@ Item {
                             text: "⚙"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: cfgMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: cfgMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                         }
 
                         Text {
@@ -2933,7 +2934,7 @@ Item {
                             text: "Configure Dock"
                             font.family: Style.font.family
                             font.pixelSize: 13
-                            color: cfgMouse.containsMouse ? Color.accent : Color.popups.text
+                            color: cfgMouse.containsMouse ? Commons.Color.accent : Commons.Color.popups.text
                             elide: Text.ElideRight
                         }
                     }
@@ -3129,9 +3130,9 @@ Item {
             anchors.centerIn: parent
             width: 320
             height: 224
-            color: Color.composed("popups.background", "popups.background-alpha", Color.background, 0.98)
+            color: Commons.Color.composed("popups.background", "popups.background-alpha", Commons.Color.background, 0.98)
             border.width: root.systemBorderSize
-            border.color: Color.accent
+            border.color: Commons.Color.accent
             radius: root.systemRounding
             antialiasing: true
             smooth: true
@@ -3153,16 +3154,16 @@ Item {
                     font.family: Style.font.family
                     font.bold: true
                     font.pixelSize: 14
-                    color: Color.popups.text
+                    color: Commons.Color.popups.text
                     elide: Text.ElideRight
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     height: 32
-                    color: Color.composed("bar.background", "bar.background-alpha", Color.background, 0.9)
+                    color: Commons.Color.composed("bar.background", "bar.background-alpha", Commons.Color.background, 0.9)
                     border.width: 1
-                    border.color: Color.accent
+                    border.color: Commons.Color.accent
                     radius: 6
 
                     TextInput {
@@ -3171,7 +3172,7 @@ Item {
                         anchors.margins: 6
                         font.family: Style.font.family
                         font.pixelSize: 14
-                        color: Color.popups.text
+                        color: Commons.Color.popups.text
                         selectByMouse: true
                         clip: true
                         focus: true
@@ -3189,7 +3190,7 @@ Item {
                         text: "icon-name or /path/to/icon.png"
                         font.family: Style.font.family
                         font.pixelSize: 14
-                        color: Color.muted
+                        color: Commons.Color.muted
                         elide: Text.ElideRight
                     }
                 }
@@ -3243,7 +3244,7 @@ Item {
                         textFormat: Text.PlainText
                         font.family: Style.font.family
                         font.pixelSize: 12
-                        color: Color.accent
+                        color: Commons.Color.accent
                         wrapMode: Text.Wrap
                         elide: Text.ElideRight
                         maximumLineCount: 2
@@ -3256,7 +3257,7 @@ Item {
                         text: "Looks good \u2014 Save applies it to the dock."
                         font.family: Style.font.family
                         font.pixelSize: 12
-                        color: Color.muted
+                        color: Commons.Color.muted
                         elide: Text.ElideRight
                     }
                 }
@@ -3269,16 +3270,16 @@ Item {
                         width: 70
                         height: 28
                         radius: 6
-                        color: clearMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                        color: clearMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
                         border.width: 1
-                        border.color: Color.muted
+                        border.color: Commons.Color.muted
 
                         Text {
                             anchors.centerIn: parent
                             text: "Clear"
                             font.family: Style.font.family
                             font.pixelSize: 12
-                            color: Color.popups.text
+                            color: Commons.Color.popups.text
                         }
 
                         MouseArea {
@@ -3294,16 +3295,16 @@ Item {
                         width: 70
                         height: 28
                         radius: 6
-                        color: cancelMouse.containsMouse ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+                        color: cancelMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
                         border.width: 1
-                        border.color: Color.muted
+                        border.color: Commons.Color.muted
 
                         Text {
                             anchors.centerIn: parent
                             text: "Cancel"
                             font.family: Style.font.family
                             font.pixelSize: 12
-                            color: Color.popups.text
+                            color: Commons.Color.popups.text
                         }
 
                         MouseArea {
@@ -3319,7 +3320,7 @@ Item {
                         width: 70
                         height: 28
                         radius: 6
-                        color: okMouse.containsMouse ? Style.hoverFillFor(Color.accent, Color.accent) : Color.accent
+                        color: okMouse.containsMouse ? Style.hoverFillFor(Commons.Color.accent, Commons.Color.accent) : Commons.Color.accent
 
                         Text {
                             anchors.centerIn: parent
@@ -3327,7 +3328,7 @@ Item {
                             font.family: Style.font.family
                             font.bold: true
                             font.pixelSize: 12
-                            color: Color.background
+                            color: Commons.Color.background
                         }
 
                         MouseArea {

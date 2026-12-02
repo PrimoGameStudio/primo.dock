@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
 import "IconResolver.js" as IconResolver
@@ -31,9 +32,9 @@ Item {
     property real pulseScale: 1.0
     // Omarchy theme tint for monochrome icons (MultiEffect colorization,
     // cf. omarchy tray symbolic tint). Bound from DockPanel dockSettings so
-    // theme switches propagate live via the Color singleton.
+    // theme switches propagate live via the Commons.Color singleton.
     property string iconTintMode: "auto"
-    property color iconTintColor: Color.accent
+    property color iconTintColor: Commons.Color.accent
     property real iconTintStrength: 1.0
     // Theme-tinted copy of monochrome sources. Custom icons are candidates
     // too: a HighContrast / -symbolic / -light override is exactly the
@@ -76,7 +77,7 @@ Item {
         width: root.dockItemSize + 6
         height: root.dockItemSize + 6
         radius: root.systemRounding + 4
-        color: Color.composed("bar.accent", "bar.accent-alpha", Color.accent, 0.18)
+        color: Commons.Color.composed("bar.accent", "bar.accent-alpha", Commons.Color.accent, 0.18)
         visible: opacity > 0
         opacity: root.isGlowHovered ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -88,8 +89,8 @@ Item {
         width: root.dockItemSize - 6
         height: root.dockItemSize - 6
         radius: root.systemRounding
-        color: Color.composed("bar.background", "bar.background-alpha", Color.bar.background, 0.35)
-        border.color: Color.accent
+        color: Commons.Color.composed("bar.background", "bar.background-alpha", Commons.Color.bar.background, 0.35)
+        border.color: Commons.Color.accent
         border.width: 1
         visible: opacity > 0
         opacity: root.isGlowHovered ? 1.0 : 0.0
@@ -212,11 +213,11 @@ Item {
                 font.family: Style.font.family
                 font.bold: true
                 font.pixelSize: 14
-                color: Color.accent
+                color: Commons.Color.accent
             }
         }
 
-        // Theme-tinted copy of the icon for monochrome sources. Color-bound
+        // Theme-tinted copy of the icon for monochrome sources. Palette-bound
         // to the Omarchy palette, so active theme switches apply live.
         MultiEffect {
             anchors.centerIn: parent
@@ -266,7 +267,7 @@ Item {
                 color: {
                     var w = (root.itemData && root.itemData.windows) || []
                     var meta = w.length > index ? w[index] : null
-                    return (meta && meta.active) ? Color.accent : Color.composed("bar.text", "bar.text-alpha", Color.bar.text, 0.75)
+                    return (meta && meta.active) ? Commons.Color.accent : Commons.Color.composed("bar.text", "bar.text-alpha", Commons.Color.bar.text, 0.75)
                 }
                 antialiasing: true
                 smooth: true
@@ -280,7 +281,7 @@ Item {
             font.family: Style.font.family
             font.pixelSize: 7
             font.bold: true
-            color: Color.composed("bar.text", "bar.text-alpha", Color.bar.text, 0.9)
+            color: Commons.Color.composed("bar.text", "bar.text-alpha", Commons.Color.bar.text, 0.9)
         }
     }
 
